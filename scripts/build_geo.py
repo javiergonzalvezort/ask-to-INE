@@ -27,7 +27,7 @@ def decode_arcs(topo: dict) -> list[list[tuple[float, float]]]:
         pts = []
         for dx, dy in arc:  # coordenadas cuantizadas y en diferencias
             x, y = x + dx, y + dy
-            pts.append((round(x * sx + tx, 5), round(y * sy + ty, 5)))
+            pts.append((round(x * sx + tx, 3), round(y * sy + ty, 3)))  # ~100 m: de sobra para un mapa de España
         arcs.append(pts)
     return arcs
 
@@ -37,7 +37,7 @@ def ring(indexes: list[int], arcs: list) -> list[tuple[float, float]]:
     for i in indexes:
         pts = arcs[i] if i >= 0 else arcs[~i][::-1]
         out.extend(pts if not out else pts[1:])
-    return out
+    return [pt for i, pt in enumerate(out) if i == 0 or pt != out[i - 1]]  # sin puntos repetidos al redondear
 
 
 def to_geojson(topo: dict, shift_ids: set[str]) -> dict:
@@ -50,7 +50,7 @@ def to_geojson(topo: dict, shift_ids: set[str]) -> dict:
         polys = [g["arcs"]] if g["type"] == "Polygon" else g["arcs"]
         coords = [[ring(r, arcs) for r in poly] for poly in polys]
         if g["id"] in shift_ids:
-            coords = [[[(x + SHIFT[0], y + SHIFT[1]) for x, y in r] for r in poly] for poly in coords]
+            coords = [[[(round(x + SHIFT[0], 3), round(y + SHIFT[1], 3)) for x, y in r] for r in poly] for poly in coords]
         features.append({"type": "Feature", "id": g["id"], "properties": {"name": g["properties"]["name"]},
                          "geometry": {"type": "MultiPolygon", "coordinates": coords}})
     return {"type": "FeatureCollection", "features": features}

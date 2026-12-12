@@ -51,14 +51,18 @@ def preguntar(mensaje: str, historial: list[dict]):
         historial[-1]["content"] = f"⚠️ {r.error} Inténtalo de nuevo en un momento."
         yield historial, None, None, info, "", None
         return
+    # Gráfico y tabla se envían una sola vez, antes de redactar: el mapa lleva ~200 KB de geometrías y
+    # reenviarlo con cada trozo de texto del modelo bloquea el navegador.
     fig, tabla = chat.figura_y_tabla(r.resultado, r.plan)
-    fuente, archivo = fuente_md(r.resultado), chat.csv(r.resultado)
+    historial[-1]["content"] = "Redactando la respuesta…"
+    yield historial, fig, tabla, info, fuente_md(r.resultado), chat.csv(r.resultado)
+    resto = (gr.skip(),) * 5
     for texto in chat.redactar(mensaje, r.resultado):
         historial[-1]["content"] = texto
-        yield historial, fig, tabla, info, fuente, archivo
+        yield historial, *resto
     notas = "".join(f"\n\n*{n}*" for n in r.resultado.notas)
     historial[-1]["content"] += f"{notas}\n\n<sub>Fuente: INE, {r.resultado.indicador.operacion}.</sub>"
-    yield historial, fig, tabla, info, fuente, archivo
+    yield historial, *resto
 
 
 # --- Pestaña "Explorar" (sin modelo) -----------------------------------------------------------------
