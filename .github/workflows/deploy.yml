@@ -1,0 +1,45 @@
+# Tests en cada push y despliegue al Space de Hugging Face desde main.
+# Requiere el secreto de GitHub Actions HF_TOKEN (token de Hugging Face con escritura en el Space).
+name: tests y despliegue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      ASK_INE_LLM: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "gradio[mcp]" plotly pandas requests huggingface_hub pytest
+      - run: python -m pytest -q
+
+  deploy:
+    needs: tests
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install huggingface_hub
+      - name: Subir al Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import subprocess
+          from huggingface_hub import HfApi
+          files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+          files = [f for f in files if not f.startswith(".github/")]
+          HfApi().upload_folder(repo_id="JavierGO123/ask-to-INE", repo_type="space", folder_path=".",
+                                allow_patterns=files, commit_message="Despliegue desde GitHub")
+          PY
