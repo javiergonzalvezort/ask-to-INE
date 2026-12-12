@@ -1,0 +1,35 @@
+{"q": "¿Cuál es la tasa de paro en Cádiz?", "indicador": "paro", "territorios": ["prov:11"], "serie": false}
+{"q": "Paro por provincias", "indicador": "paro", "territorios": [], "serie": false}
+{"q": "¿Dónde hay más desempleo, en Jaén o en Huelva?", "indicador": "paro", "territorios": ["prov:23", "prov:21"], "serie": false}
+{"q": "Evolución del paro en España desde 2008", "indicador": "paro", "territorios": ["España"], "serie": true}
+{"q": "¿Cómo ha cambiado el desempleo en Andalucía en los últimos 5 años?", "indicador": "paro", "territorios": ["ccaa:01"], "serie": true}
+{"q": "Inflación por comunidades autónomas", "indicador": "ipc", "territorios": [], "serie": false}
+{"q": "¿Cuánto subieron los precios en Galicia en 2022?", "indicador": "ipc", "territorios": ["ccaa:12"], "serie": false}
+{"q": "IPC en Madrid", "indicador": "ipc", "territorios": ["prov:28"], "serie": false}
+{"q": "¿Cuántos habitantes tiene Zaragoza?", "indicador": "poblacion", "territorios": ["prov:50"], "serie": false}
+{"q": "Población de las provincias de Castilla y León", "indicador": "poblacion", "territorios": ["ccaa:07"], "serie": false}
+{"q": "¿Cuánta gente vive en Canarias?", "indicador": "poblacion", "territorios": ["ccaa:05"], "serie": false}
+{"q": "¿Dónde nacen más bebés?", "indicador": "natalidad", "territorios": [], "serie": false}
+{"q": "Tasa de natalidad en Lugo y Ourense", "indicador": "natalidad", "territorios": ["prov:27", "prov:32"], "serie": false}
+{"q": "¿Qué provincias tienen la población más envejecida?", "indicador": "envejecimiento", "territorios": [], "serie": false}
+{"q": "Porcentaje de mayores de 65 en Zamora", "indicador": "envejecimiento", "territorios": ["prov:49"], "serie": false}
+{"q": "Compara la renta media de Madrid, Cataluña y Andalucía", "indicador": "renta", "territorios": ["prov:28", "ccaa:09", "ccaa:01"], "serie": false}
+{"q": "¿En qué comunidad se gana más dinero?", "indicador": "renta", "territorios": [], "serie": false}
+{"q": "Riesgo de pobreza en Extremadura", "indicador": "pobreza", "territorios": ["ccaa:11"], "serie": false}
+{"q": "Evolución de la pobreza en España", "indicador": "pobreza", "territorios": ["España"], "serie": true}
+{"q": "PIB per cápita en Sevilla y Bizkaia", "indicador": "pib_pc", "territorios": ["prov:41", "prov:48"], "serie": false}
+{"q": "¿Qué provincia es la más rica por habitante?", "indicador": "pib_pc", "territorios": [], "serie": false}
+{"q": "Evolución del precio de la vivienda en la Comunidad Valenciana desde 2015", "indicador": "vivienda", "territorios": ["ccaa:10"], "serie": true}
+{"q": "¿Cuánto han subido los pisos en Baleares?", "indicador": "vivienda", "territorios": ["ccaa:04"], "serie": false}
+{"q": "Precio del alquiler por provincias", "indicador": "alquiler", "territorios": [], "serie": false}
+{"q": "¿Ha subido mucho el alquiler en Málaga?", "indicador": "alquiler", "territorios": ["prov:29"], "serie": false}
+{"q": "¿Cuántos turistas se alojan en hoteles de Tenerife?", "indicador": "turismo", "territorios": ["prov:38"], "serie": false}
+{"q": "Pernoctaciones hoteleras por comunidades", "indicador": "turismo", "territorios": [], "serie": false}
+{"q": "¿Cuánto cuesta un trabajador en el País Vasco?", "indicador": "coste_laboral", "territorios": ["ccaa:16"], "serie": false}
+{"q": "Salarios por comunidad autónoma", "indicador": "coste_laboral", "territorios": [], "serie": false}
+{"q": "¿Cuántas empresas hay en Valencia?", "indicador": "empresas", "territorios": ["prov:46"], "serie": false}
+{"q": "Número de negocios en Navarra y La Rioja", "indicador": "empresas", "territorios": ["prov:31", "prov:26"], "serie": false}
+{"q": "¿Cuántos cines hay en Bilbao?", "indicador": null, "territorios": ["prov:48"], "serie": false}
+{"q": "¿Quién ganó las elecciones en Murcia?", "indicador": null, "territorios": ["prov:30"], "serie": false}
+{"q": "Dime cómo está la economía en Asturias", "indicador": "pib_pc", "territorios": ["prov:33"], "serie": false}
+{"q": "¿Está muy cara la vida en Cantabria?", "indicador": "ipc", "territorios": ["prov:39"], "serie": false}
