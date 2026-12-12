@@ -29,40 +29,48 @@ EJEMPLOS = [
     "PIB per cápita en Sevilla y Bizkaia",
 ]
 VACIO = (None, None, "", "", None)
+SIN_CAMBIO = (gr.skip(),) * 6  # figura, tabla, info, fuente, csv, plan
 
 
 # --- Pestaña "Pregunta" ------------------------------------------------------------------------------
 
-def preguntar(mensaje: str, historial: list[dict]):
-    """Generador: (historial, figura, tabla, interpretación, fuente, csv)."""
+def preguntar(mensaje: str, historial: list[dict], anterior: Plan | None):
+    """Generador: (historial, figura, tabla, interpretación, fuente, csv, plan).
+
+    `anterior` es el plan de la última respuesta: permite seguir la conversación
+    ("añade Valencia", "¿y en Sevilla?", "ahora desde 2015", "en un mapa").
+    """
     mensaje = (mensaje or "").strip()
     if not mensaje:
-        yield historial, *VACIO
+        yield historial, *SIN_CAMBIO
         return
     historial = historial + [{"role": "user", "content": mensaje}, {"role": "assistant", "content": "Consultando al INE…"}]
-    yield historial, *VACIO
-    r = chat.resolver(mensaje)
+    yield historial, *SIN_CAMBIO
+    r = chat.resolver(mensaje, anterior)
     info = chat.interpretacion_md(r.plan)
     if r.error == "fuera":
         historial[-1]["content"] = chat.mensaje_fuera()
-        yield historial, None, None, info, "", None
+        yield historial, gr.skip(), gr.skip(), info, gr.skip(), gr.skip(), anterior
         return
     if r.error:
         historial[-1]["content"] = f"⚠️ {r.error} Inténtalo de nuevo en un momento."
-        yield historial, None, None, info, "", None
+        yield historial, gr.skip(), gr.skip(), info, gr.skip(), gr.skip(), anterior
         return
     # Gráfico y tabla se envían una sola vez, antes de redactar: el mapa lleva ~200 KB de geometrías y
     # reenviarlo con cada trozo de texto del modelo bloquea el navegador.
     fig, tabla = chat.figura_y_tabla(r.resultado, r.plan)
     historial[-1]["content"] = "Redactando la respuesta…"
-    yield historial, fig, tabla, info, fuente_md(r.resultado), chat.csv(r.resultado)
-    resto = (gr.skip(),) * 5
+    yield historial, fig, tabla, info, fuente_md(r.resultado), chat.csv(r.resultado), r.plan
     for texto in chat.redactar(mensaje, r.resultado):
         historial[-1]["content"] = texto
-        yield historial, *resto
+        yield historial, *SIN_CAMBIO
     notas = "".join(f"\n\n*{n}*" for n in r.resultado.notas)
     historial[-1]["content"] += f"{notas}\n\n<sub>Fuente: INE, {r.resultado.indicador.operacion}.</sub>"
-    yield historial, *resto
+    yield historial, *SIN_CAMBIO
+
+
+def nueva_conversacion():
+    return [], None, None, "", "", None, None
 
 
 # --- Pestaña "Explorar" (sin modelo) -----------------------------------------------------------------
@@ -81,16 +89,45 @@ def _terr(nombre: str) -> str:
     return f"prov:{next(c for c, (n, _) in geo.PROVINCIAS.items() if n == nombre)}"
 
 
-def explorar(indicador, nivel, territorios, desde, hasta, grafico):
+def _nombre_opcion(territorio: str) -> str | None:
+    t = geo.resolver(territorio)
+    if t is None:
+        return None
+    return "España" if t.tipo == "nacional" else (f"{t.nombre} (comunidad)" if t.tipo == "ccaa" else t.nombre)
+
+
+def _año(v) -> int | None:
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    return v if 1970 <= v <= 2100 else None  # mientras se escribe "2015" llegan 2, 20, 201...
+
+
+def explorar(indicador, nivel, territorios, desde, hasta, grafico, titulo, paleta, orden, media, etiquetas):
+    """Se ejecuta con cada cambio de cualquier control: el gráfico se va modificando."""
+    if not indicador:
+        return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip()
     plan = Plan(indicador, [_terr(t) for t in territorios or []], None if nivel == "auto" else nivel,
-                int(desde) if desde else None, int(hasta) if hasta else None, grafico)
+                _año(desde), _año(hasta), grafico)
     try:
         res = consultar(plan)
     except api.INEError as exc:
-        return None, None, f"⚠️ {exc}", None
-    fig, tabla = chat.figura_y_tabla(res, plan)
+        return gr.skip(), gr.skip(), f"⚠️ {exc}", gr.skip(), gr.skip()
+    estilo = charts.Estilo((titulo or "").strip(), paleta, orden, bool(media), bool(etiquetas))
+    fig = charts.figura(res, grafico, estilo)
     notas = "".join(f"\n\n*{n}*" for n in res.notas)
-    return fig, tabla, fuente_md(res) + notas, chat.csv(res)
+    archivo_html = charts.html(fig, f"ine_{indicador}_grafico") if fig is not None else None
+    return fig, charts.tabla(res), fuente_md(res) + notas, chat.csv(res), archivo_html
+
+
+def a_explorar(plan: Plan | None):
+    """Lleva la última respuesta del chat a Explorar para seguir modificándola a mano."""
+    if plan is None or not plan.indicador:
+        return (gr.skip(),) * 7
+    terrs = [n for n in (_nombre_opcion(t) for t in plan.territorios) if n]
+    return (gr.Tabs(selected="explorar"), plan.indicador, plan.nivel or "auto", terrs, plan.desde, plan.hasta,
+            plan.grafico if plan.grafico in charts.TIPOS else "auto")
 
 
 # --- Herramienta MCP ---------------------------------------------------------------------------------
@@ -126,46 +163,72 @@ def consultar_ine(indicador: str, territorios: str = "", nivel: str = "", desde:
 with gr.Blocks(title="Pregunta al INE") as demo:
     gr.Markdown("# 📊 Pregunta al INE\nEstadísticas oficiales de España en lenguaje natural: paro, precios, población, "
                 f"renta, vivienda… con mapa, gráfico y tabla. Datos en directo de la API del INE · modelo: **{llm.NOMBRE}**.")
-    with gr.Tab("Pregunta"):
-        with gr.Row():
-            with gr.Column(scale=2, min_width=320):
-                bot = gr.Chatbot(height=460, label="Conversación", show_label=False)
-                caja = gr.Textbox(placeholder="p. ej. ¿Dónde es más alto el paro?", show_label=False, submit_btn=True)
-                gr.Examples(EJEMPLOS, inputs=caja, label="Ejemplos")
-            with gr.Column(scale=3):
-                info = gr.Markdown()
-                grafico = gr.Plot(show_label=False)
-                fuente = gr.Markdown()
-                with gr.Accordion("Tabla de datos", open=False):
-                    tabla = gr.Dataframe(interactive=False, wrap=True)
-                    descarga = gr.File(label="Descargar CSV")
-        salidas = [bot, grafico, tabla, info, fuente, descarga]
-        caja.submit(preguntar, [caja, bot], salidas, api_visibility="private").then(
-            lambda: "", None, caja, api_visibility="private")
+    with gr.Tabs() as tabs:
+        with gr.Tab("Pregunta", id="pregunta"):
+            plan_state = gr.State(None)
+            with gr.Row():
+                with gr.Column(scale=2, min_width=320):
+                    bot = gr.Chatbot(height=460, label="Conversación", show_label=False)
+                    caja = gr.Textbox(placeholder="p. ej. ¿Dónde es más alto el paro? · luego: «añade Sevilla»",
+                                      show_label=False, submit_btn=True)
+                    with gr.Row():
+                        nueva = gr.Button("Nueva conversación", size="sm")
+                        editar = gr.Button("Editar el gráfico en Explorar ✏️", size="sm")
+                    gr.Examples(EJEMPLOS, inputs=caja, label="Ejemplos")
+                with gr.Column(scale=3):
+                    info = gr.Markdown()
+                    grafico = gr.Plot(show_label=False)
+                    fuente = gr.Markdown()
+                    with gr.Accordion("Tabla de datos", open=False):
+                        tabla = gr.Dataframe(interactive=False, wrap=True)
+                        descarga = gr.File(label="Descargar CSV")
 
-    with gr.Tab("Explorar"):
-        gr.Markdown("Consulta directa al catálogo, sin modelo de lenguaje.")
-        with gr.Row():
-            with gr.Column(scale=1, min_width=260):
-                e_ind = gr.Dropdown(OPCIONES_IND, value="paro", label="Indicador")
-                e_nivel = gr.Radio(["auto", "provincia", "ccaa"], value="auto", label="Desglose")
-                e_terr = gr.Dropdown(OPCIONES_TERR, multiselect=True, label="Territorios (vacío = todos)")
-                with gr.Row():
-                    e_desde = gr.Number(label="Desde (año)", precision=0)
-                    e_hasta = gr.Number(label="Hasta (año)", precision=0)
-                e_graf = gr.Radio(list(charts.TIPOS), value="auto", label="Gráfico")
-                e_btn = gr.Button("Consultar", variant="primary")
-            with gr.Column(scale=3):
-                e_plot = gr.Plot(show_label=False)
-                e_fuente = gr.Markdown()
-                with gr.Accordion("Tabla de datos", open=False):
-                    e_tabla = gr.Dataframe(interactive=False, wrap=True)
-                    e_csv = gr.File(label="Descargar CSV")
-        e_btn.click(explorar, [e_ind, e_nivel, e_terr, e_desde, e_hasta, e_graf], [e_plot, e_tabla, e_fuente, e_csv],
-                    api_visibility="private")
+        with gr.Tab("Explorar", id="explorar"):
+            gr.Markdown("Consulta directa al catálogo, sin modelo de lenguaje. **El gráfico se actualiza con cada "
+                        "cambio.** Pasa el ratón por encima para hacer zoom o bajarlo como PNG (icono de la cámara).")
+            with gr.Row():
+                with gr.Column(scale=1, min_width=270):
+                    with gr.Accordion("Datos", open=True):
+                        e_ind = gr.Dropdown(OPCIONES_IND, value="paro", label="Indicador")
+                        e_nivel = gr.Radio(["auto", "provincia", "ccaa"], value="auto", label="Desglose")
+                        e_terr = gr.Dropdown(OPCIONES_TERR, multiselect=True, label="Territorios (vacío = todos)")
+                        with gr.Row():
+                            e_desde = gr.Number(label="Desde (año)", precision=0)
+                            e_hasta = gr.Number(label="Hasta (año)", precision=0)
+                    with gr.Accordion("Gráfico", open=True):
+                        e_graf = gr.Radio(list(charts.TIPOS), value="auto", label="Tipo")
+                        e_titulo = gr.Textbox(label="Título (vacío = automático)")
+                        e_paleta = gr.Dropdown(["auto", *charts.PALETAS], value="auto", label="Colores")
+                        e_orden = gr.Radio(list(charts.ORDENES), value="mayor a menor", label="Orden de las barras")
+                        with gr.Row():
+                            e_media = gr.Checkbox(True, label="Media de España")
+                            e_etiq = gr.Checkbox(True, label="Valores en las barras")
+                with gr.Column(scale=3):
+                    e_plot = gr.Plot(show_label=False)
+                    e_fuente = gr.Markdown()
+                    with gr.Row():
+                        e_html = gr.File(label="Gráfico interactivo (HTML)")
+                        e_csv = gr.File(label="Datos (CSV)")
+                    with gr.Accordion("Tabla de datos", open=False):
+                        e_tabla = gr.Dataframe(interactive=False, wrap=True)
+        with gr.Tab("Cómo funciona", id="como"):
+            gr.Markdown(open("docs/como-funciona.md", encoding="utf-8").read())
 
-    with gr.Tab("Cómo funciona"):
-        gr.Markdown(open("docs/como-funciona.md", encoding="utf-8").read())
+    salidas = [bot, grafico, tabla, info, fuente, descarga, plan_state]
+    caja.submit(preguntar, [caja, bot, plan_state], salidas, api_visibility="private").then(
+        lambda: "", None, caja, api_visibility="private")
+    nueva.click(nueva_conversacion, None, salidas, api_visibility="private")
+
+    e_inputs = [e_ind, e_nivel, e_terr, e_desde, e_hasta, e_graf, e_titulo, e_paleta, e_orden, e_media, e_etiq]
+    e_outputs = [e_plot, e_tabla, e_fuente, e_csv, e_html]
+    for comp in e_inputs:
+        evento = comp.blur if isinstance(comp, (gr.Textbox, gr.Number)) else comp.change
+        evento(explorar, e_inputs, e_outputs, api_visibility="private", trigger_mode="always_last")
+    for comp in (e_titulo, e_desde, e_hasta):
+        comp.submit(explorar, e_inputs, e_outputs, api_visibility="private", trigger_mode="always_last")
+    editar.click(a_explorar, plan_state, [tabs, e_ind, e_nivel, e_terr, e_desde, e_hasta, e_graf],
+                 api_visibility="private")
+    demo.load(explorar, e_inputs, e_outputs, api_visibility="private")
 
     gr.api(consultar_ine)
 

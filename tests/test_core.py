@@ -173,3 +173,33 @@ def test_respuesta_sin_modelo(ine_falso, monkeypatch):
     assert r.error is None and r.plan.via == "reglas"
     assert "Cádiz" in "".join(chat.redactar("paro en Cádiz", r.resultado))
     assert chat.resolver("¿Quién ganó el mundial?").error == "fuera"
+
+
+# --- conversación ---------------------------------------------------------------------------------------
+
+def test_seguimiento_anade_quita_y_cambia():
+    base = router.interpretar("Compara la tasa de paro entre Valencia, Madrid y Barcelona")
+    p = router.interpretar("añádeme Valencia y Andalucía", None, base)
+    assert (p.indicador, p.territorios) == ("paro", ["prov:46", "prov:28", "prov:08", "ccaa:01"])
+    p = router.interpretar("quita Madrid", None, p)
+    assert "prov:28" not in p.territorios and "prov:08" in p.territorios
+    p = router.interpretar("¿y en Bilbao?", None, p)
+    assert p.territorios == ["prov:48"]
+    p = router.interpretar("ahora desde 2015", None, p)
+    assert p.desde == 2015 and p.serie
+    p = router.interpretar("¿y la inflación?", None, p)
+    assert p.indicador == "ipc" and p.territorios == ["prov:48"]
+
+
+def test_pregunta_nueva_no_hereda():
+    base = router.interpretar("paro en Cádiz")
+    p = router.interpretar("¿Cuál es la renta media en Galicia?", None, base)
+    assert (p.indicador, p.territorios, p.via) == ("renta", ["ccaa:12"], "reglas")
+
+
+def test_estilo_del_grafico(ine_falso):
+    res = query.consultar(Plan("paro", ["Cádiz", "Jaén", "Madrid"]))
+    fig = charts.figura(res, "barras", charts.Estilo("Mi título", "Rojos", "alfabético", media=False, etiquetas=False))
+    assert fig.layout.title.text == "Mi título" and fig.data[0].marker.color == "#c0392b"
+    assert list(fig.data[0].y) == sorted(fig.data[0].y, reverse=True)  # alfabético visto de arriba abajo
+    assert not fig.layout.shapes  # sin la línea de la media

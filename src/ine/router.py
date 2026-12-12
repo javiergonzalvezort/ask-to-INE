@@ -166,7 +166,56 @@ def por_modelo(pregunta: str, completar) -> Plan | None:
     return validar(args, pregunta) if args is not None else None
 
 
-def interpretar(pregunta: str, completar=None) -> Plan:
+_AÑADIR = r"\b(anade|anademe|anademe|anadir|agrega|agregame|incluye|incluyeme|suma|sumale|tambien|ademas)\b"
+_QUITAR = r"\b(quita|quitame|elimina|eliminame|sin|excepto|menos)\b"
+_SEGUIMIENTO = (_AÑADIR + "|" + _QUITAR + r"|^(y|e|pero|ahora|vale|ok|lo mismo|igual)\b|\b(compara|comparalo|"
+                r"comparame|ponme|muestrame|hazlo|en lugar de|en vez de)\b")
+
+
+def es_seguimiento(pregunta: str, anterior: Plan | None) -> bool:
+    """La pregunta continúa la anterior ("añade Valencia", "¿y en Sevilla?", "ahora desde 2015")."""
+    if anterior is None or not anterior.indicador:
+        return False
+    q = geo.norm(pregunta)
+    nueva = por_reglas(pregunta)
+    if nueva.indicador is None:
+        return bool(nueva.territorios or nueva.desde or nueva.grafico != "auto" or re.search(_SEGUIMIENTO, q))
+    return bool(re.search(_SEGUIMIENTO, q)) and len(q.split()) <= 8  # "¿y la inflación?" cambia de indicador
+
+
+def continuar(pregunta: str, anterior: Plan) -> Plan:
+    """Combina la pregunta de seguimiento con el plan anterior: hereda lo que no se dice."""
+    q = geo.norm(pregunta)
+    nueva = por_reglas(pregunta)
+    territorios = list(anterior.territorios)
+    if nueva.territorios:
+        if re.search(_QUITAR, q):
+            quitar = {evaluar_canon(t) for t in nueva.territorios}
+            territorios = [t for t in territorios if evaluar_canon(t) not in quitar]
+        elif re.search(_AÑADIR, q) or (nueva.indicador is None and re.search(r"^(y|e)\b", q) is None
+                                        and len(nueva.territorios) > 1):
+            territorios += [t for t in nueva.territorios if t not in territorios]
+        else:  # "¿y en Sevilla?": cambia el territorio
+            territorios = nueva.territorios
+    nivel = nueva.nivel or (anterior.nivel if not nueva.territorios else None)
+    desde, hasta = (nueva.desde, nueva.hasta) if nueva.desde else (anterior.desde, anterior.hasta)
+    grafico = nueva.grafico if nueva.grafico != "auto" else ("linea" if anterior.serie and desde else "auto")
+    return Plan(nueva.indicador or anterior.indicador, territorios, nivel, desde, hasta, grafico,
+                via="seguimiento de la pregunta anterior")
+
+
+def evaluar_canon(territorio: str) -> str:
+    t = geo.resolver(territorio)
+    return f"{t.tipo}:{t.codigo}" if t else territorio
+
+
+def interpretar(pregunta: str, completar=None, anterior: Plan | None = None) -> Plan:
+    if es_seguimiento(pregunta, anterior):
+        return continuar(pregunta, anterior)
+    return _interpretar_nueva(pregunta, completar)
+
+
+def _interpretar_nueva(pregunta: str, completar=None) -> Plan:
     """Modelo si está disponible; si falla o no devuelve una llamada válida, reglas."""
     reglas = por_reglas(pregunta)
     if completar is not None:

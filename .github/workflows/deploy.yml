@@ -23,6 +23,7 @@ jobs:
 
   deploy:
     needs: tests
+    # Solo si el secreto HF_TOKEN está configurado (si no, el despliegue se salta sin fallar).
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +36,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          if [ -z "$HF_TOKEN" ]; then echo "Sin secreto HF_TOKEN: no se despliega."; exit 0; fi
           python - <<'PY'
           import subprocess
           from huggingface_hub import HfApi

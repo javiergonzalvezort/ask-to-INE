@@ -39,8 +39,8 @@ def prompt_respuesta(pregunta: str, datos: list[str]) -> str:
     return _turn("system", SYSTEM) + _turn("user", user) + "<|im_start|>assistant\n<think>\n\n</think>\n\n"
 
 
-def resolver(pregunta: str) -> Respuesta:
-    plan = router.interpretar(pregunta, llm.completar)
+def resolver(pregunta: str, anterior: Plan | None = None) -> Respuesta:
+    plan = router.interpretar(pregunta, llm.completar, anterior)
     if not plan.indicador:
         return Respuesta(plan, error="fuera")
     try:
