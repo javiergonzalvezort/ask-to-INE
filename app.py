@@ -6,6 +6,14 @@ otros asistentes (ver README).
 
 from __future__ import annotations
 
+import os
+import sys
+
+# En la consola de Windows (cp1252) Gradio se cae al imprimir el emoji del aviso del servidor MCP.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 import gradio as gr
 
 from src.ine import api, charts, chat, geo, llm
@@ -160,4 +168,4 @@ with gr.Blocks(title="Pregunta al INE") as demo:
 
 if __name__ == "__main__":
     llm.precargar()
-    demo.launch(mcp_server=True)
+    demo.launch(mcp_server=True, server_name="0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")

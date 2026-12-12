@@ -77,7 +77,9 @@ elif ACTIVO:
             yield chunk["choices"][0]["text"]
 
     def precargar() -> None:
-        threading.Thread(target=_local, daemon=True).start()
+        # Síncrono y antes de arrancar Gradio: cargar llama.cpp en un hilo mientras arranca el servidor
+        # tumba el proceso en Windows sin ningún mensaje.
+        _local()
 
 else:
     completar = stream = None
