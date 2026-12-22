@@ -57,8 +57,10 @@ def _divergente(res: Resultado) -> bool:
 
 
 def _layout(fig: go.Figure, titulo: str, height: int = 520) -> go.Figure:
+    # Leyenda horizontal debajo: en el móvil, a la derecha se comía la mitad del gráfico.
     fig.update_layout(title=dict(text=titulo, x=0.01, font=dict(size=15)), height=height, separators=",.",
-                      margin=dict(l=10, r=10, t=50, b=10), legend=dict(title=None))
+                      template="plotly_white", margin=dict(l=10, r=10, t=50, b=10),
+                      legend=dict(title=None, orientation="h", yanchor="top", y=-0.12, x=0))
     return fig
 
 
@@ -86,7 +88,36 @@ def mapa(res: Resultado, est: Estilo) -> go.Figure:
                             labels={"texto": ind.nombre, "valor": ind.unidad}, map_style="carto-positron",
                             center={"lat": 38.6, "lon": -5.0}, zoom=4.25, opacity=0.85, **kw)
     fig.update_traces(marker_line_width=0.5, marker_line_color="white")
+    fig.update_layout(map_layers=[_recuadro_canarias(res.nivel)])
     return _layout(fig, est.titulo or f"{ind.nombre} · {res.periodo}")
+
+
+@lru_cache(maxsize=None)
+def _caja_canarias(nivel: str) -> tuple[float, float, float, float]:
+    """Límites de Canarias (ya acercada a la península en el GeoJSON), con margen."""
+    ids = {"35", "38"} if nivel == "provincia" else {"05"}
+    xs, ys = [], []
+
+    def recorrer(c):
+        if isinstance(c[0], (int, float)):
+            xs.append(c[0]); ys.append(c[1])
+        else:
+            for x in c:
+                recorrer(x)
+
+    for f in geojson(nivel)["features"]:
+        if str(f["id"]) in ids:
+            recorrer(f["geometry"]["coordinates"])
+    m = 0.25
+    return min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m
+
+
+def _recuadro_canarias(nivel: str) -> dict:
+    """Marco alrededor de Canarias para que se vea que no está en su sitio real."""
+    x0, y0, x1, y1 = _caja_canarias(nivel)
+    linea = {"type": "Feature", "properties": {},
+             "geometry": {"type": "LineString", "coordinates": [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]}}
+    return dict(sourcetype="geojson", source=linea, type="line", color="#8a94a6", line=dict(width=1))
 
 
 def barras(res: Resultado, est: Estilo) -> go.Figure:
