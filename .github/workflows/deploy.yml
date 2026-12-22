@@ -43,5 +43,8 @@ jobs:
           files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
           files = [f for f in files if not f.startswith(".github/")]
           HfApi().upload_folder(repo_id="JavierGO123/ask-to-INE", repo_type="space", folder_path=".",
-                                allow_patterns=files, commit_message="Despliegue desde GitHub")
+                                allow_patterns=files, commit_message="Despliegue desde GitHub",
+                                # El Space queda igual que el repo: borra lo que ya no está (p. ej. restos de otra app).
+                                # huggingface_hub nunca borra .gitattributes.
+                                delete_patterns="*")
           PY
